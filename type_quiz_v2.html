@@ -1,0 +1,136 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<title>キャリア & リーダーシップ簡易診断 v2</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: Arial, sans-serif; margin: 20px; }
+fieldset { margin-bottom: 8px; }
+legend { font-weight: bold; }
+label { margin-right: 6px; }
+#result { margin-top: 30px; }
+</style>
+</head>
+<body>
+<h2>キャリア形成 & リーダーシップ ミニ診断</h2>
+<p>各設問について1〜6の数字を選択してください（1=全く当てはまらない, 6=非常によく当てはまる）。最後に「送信して診断」を押すと、自分のタイプとレーダーチャートが表示されます。入力内容は外部サーバに送信されません。</p>
+
+<form id="quizForm">
+<div id="itemsContainer"></div>
+
+<!-- Forced choice -->
+<fieldset>
+<legend>35. あなたの仕事観に最も近いものを選んでください</legend>
+<label><input type="radio" name="workchoice" value="Job" required> 生活のための仕事（Job）</label>
+<label><input type="radio" name="workchoice" value="Career"> 昇進・地位のためのキャリア（Career）</label>
+<label><input type="radio" name="workchoice" value="Calling"> 社会貢献のための天職（Calling）</label>
+</fieldset>
+
+<button type="submit">送信して診断</button>
+</form>
+
+<div id="result" style="display:none;">
+<h3>診断結果</h3>
+<p id="profileText"></p>
+<p id="descText" style="margin-top:1em; white-space: pre-wrap;"></p>
+<canvas id="radarChart" width="400" height="400"></canvas>
+</div>
+
+<script>
+const items = ["将来のキャリアの目標を明確に描いている", "数年先の自分の働き方を計画している", "重要な進路決定は自分の意思で主導する", "困難があっても計画をやり抜く", "新しい役割や分野を試すことにワクワクする", "仕事に関する未知の領域を積極的に探る", "予期せぬ変化にも対処できる自信がある", "キャリア目標の達成に手応えを感じる", "自分のキャリアは自分で切り拓く", "停滞を感じたら自ら環境を変える", "価値観に反するなら昇進でも受けない", "意思決定は自分の価値観が最優先", "組織の内外を問わず学び・機会を探す", "他組織の人脈づくりを継続している", "必要なら職場・職種・地域の移動をいとわない", "越境経験を前向きに捉える", "報酬が満足の中心である", "仕事は生活の手段だ", "昇進・地位上昇を重視", "実績で評価されたい", "仕事が社会貢献につながると実感", "仕事そのものに深い意味を感じる", "将来ビジョンを語り鼓舞する", "各員の潜在力を引き出す挑戦課題を与える", "明確な期待と成果を報酬に結びつける", "ルールと基準に基づき是正指導を行う", "問題が深刻化するまで介入しない", "意思決定を先送りしがちだ", "意思決定に一貫して公正さを適用", "非倫理的行動を明確に戒める", "自分の価値観を開示し透明性を保つ", "異論にも耳を傾け判断を修正する", "部下の成長・ニーズを最優先", "権限より奉仕を重んじる文化を育む"];
+const caasDesc = {"高適応総合型": "4資源（関心・統制・好奇心・自信）がすべて高く、変化を機会と捉え革新的学習を継続できるハイパフォーマー。", "計画主導型": "キャリアの関心と統制が高く計画遂行力に優れるが、未知領域への探索は慎重なストラテジスト。", "探究成長型": "好奇心と自信を武器に多様な経験へ飛び込み、学習を通じて成長を図るボーダーレス・ラーナー。", "統制不足型": "受動的で環境依存度が高いが、協調性とフォロワーシップに長けたサポーター。", "低〜中資源型": "キャリア資源が乏しく自己効力感に欠けるため、安定環境下での漸進的成長に適したコンフォータブルワーカー。"};
+const leadDesc = {"変革型優勢": "ビジョン提示と内発的動機づけで組織を鼓舞するトランスフォーマティブ・リーダー。", "取引型優勢": "明確な目標と報酬体系で成果を管理する KPI ドリブン・マネジャー。", "受動回避型": "必要最小限しか介入せず、部下の自律に委ねるディスタント・スーパーバイザー。"};
+const workDesc = {"Job": "報酬とワークライフ境界を重視するジョブ型実務家。", "Career": "昇進・専門性向上を原動力とするキャリアチャンピオン。", "Calling": "仕事を社会的使命と捉えるミッションドリブン人材。"};
+
+// Generate Likert items
+const container = document.getElementById("itemsContainer");
+items.forEach((txt, idx) => {
+  const field = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = (idx+1) + ". " + txt;
+  field.appendChild(legend);
+  for (let i=1; i<=6; i++) {
+    const label = document.createElement("label");
+    label.innerHTML = `<input type="radio" name="q${idx+1}" value="${i}" required> ${i}`;
+    field.appendChild(label);
+  }
+  container.appendChild(field);
+});
+
+document.getElementById("quizForm").addEventListener("submit", function(e) {
+  e.preventDefault();
+
+  // Collect responses
+  let resp = [];
+  for (let i=1; i<=34; i++) {
+    const val = parseInt(document.querySelector(`input[name="q${i}"]:checked`).value);
+    resp.push(val);
+  }
+
+  // Utility
+  const mean = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+
+  // Career adaptability subscales
+  const C = mean(resp.slice(0,2));
+  const T = mean(resp.slice(2,4));
+  const U = mean(resp.slice(4,6));
+  const F = mean(resp.slice(6,8));
+
+  // Leadership subscales
+  const tfl = mean(resp.slice(22,24));
+  const trx = mean(resp.slice(24,26));
+  const pas = mean(resp.slice(26,28));
+
+  // Classify
+  let caasType = '';
+  if (C>=4 && T>=4 && U>=4 && F>=4) caasType = "高適応総合型";
+  else if (C>=4 && T>=4) caasType = "計画主導型";
+  else if (U>=4 && F>=4) caasType = "探究成長型";
+  else if (T<=3) caasType = "統制不足型";
+  else caasType = "低〜中資源型";
+
+  let leadType = '';
+  if (pas > tfl && pas > trx) leadType = "受動回避型";
+  else if (tfl > trx) leadType = "変革型優勢";
+  else leadType = "取引型優勢";
+
+  const workChoice = document.querySelector('input[name="workchoice"]:checked').value;
+
+  // Compose result text
+  const text = `◆ キャリア適応タイプ: <strong>${caasType}</strong><br>
+◆ リーダーシップスタイル: <strong>${leadType}</strong><br>
+◆ 仕事観: <strong>${workChoice}</strong>`;
+  document.getElementById("profileText").innerHTML = text;
+
+  // Description
+  const desc = 
+    "【キャリア適応】" + caasDesc[caasType] + "\n" +
+    "【リーダーシップ】" + leadDesc[leadType] + "\n" +
+    "【仕事観】" + workDesc[workChoice];
+  document.getElementById("descText").textContent = desc;
+
+  // Radar chart
+  const ctx = document.getElementById('radarChart').getContext('2d');
+  if (window.radarChartObj) window.radarChartObj.destroy();
+  window.radarChartObj = new Chart(ctx, {
+      type: 'radar',
+      data: {
+          labels: ['Concern', 'Control', 'Curiosity', 'Confidence'],
+          datasets: [{
+              label: 'スコア',
+              data: [C, T, U, F],
+              fill: true
+          }]
+      },
+      options: {
+          scales: { r: { suggestedMin: 1, suggestedMax: 6 } }
+      }
+  });
+
+  document.getElementById("result").style.display = "block";
+});
+</script>
+</body>
+</html>
